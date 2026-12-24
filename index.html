@@ -1,7 +1,9 @@
 <!DOCTYPE html>
 <html>
 <head>
-<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nirankar Car Service - Wash Card</title>
 <style>
   body{font-family:system-ui,sans-serif;background:#eef4fa;color:#14263a;margin:0;padding:16px;text-align:center}
   .box{background:#fff;border-radius:16px;padding:20px;max-width:380px;margin:0 auto;box-shadow:0 4px 16px #0002}
@@ -10,7 +12,7 @@
   input{border:1px solid #bcd}
   button{border:0;background:#0b63ce;color:#fff;font-weight:600}
   button.plain{background:#e3ebf3;color:#14263a}
-  .grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:12px 0}
+  .grid{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:12px 0}
   .slot{aspect-ratio:1;border:2px dashed #9fb6cc;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:700}
   .slot small{font-size:9px}
   .slot.done{background:#178a4a;border:2px solid #178a4a;color:#fff}
@@ -21,7 +23,7 @@
 </head>
 <body>
 <div class="box">
-  <h1><?= business ?></h1>
+  <h1>Nirankar Car Service / Shri Hari Motors</h1>
 
   <div id="join" class="hide">
     <p>Get your wash card</p>
@@ -35,7 +37,7 @@
     <div id="next" class="msg"></div>
     <div id="qr"></div>
     <p>Show this QR to our staff after your wash.</p>
-    <a id="link" target="_top">Open my card link (bookmark it)</a>
+    <a id="link">Open my card link (bookmark it)</a>
     <details>
       <summary style="margin-top:16px">Staff only</summary>
       <input id="pin" type="password" inputmode="numeric" placeholder="Staff PIN">
@@ -48,7 +50,7 @@
   <div id="poster" class="hide">
     <p><b>Scan to get your wash card</b></p>
     <div id="posterQr" style="display:flex;justify-content:center"></div>
-    <p>5th wash 50% OFF &bull; 10th wash FREE</p>
+    <p>Every 3rd wash FREE</p>
   </div>
 
   <div id="msg" class="msg"></div>
@@ -56,9 +58,11 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
-  const URL_ = <?!= JSON.stringify(url) ?>;
-  const TOKEN = <?!= JSON.stringify(token) ?>;
-  const POSTER = <?!= JSON.stringify(poster) ?>;
+  const API = 'https://script.google.com/macros/s/AKfycbwGKjASSBx1Bl9GXuMdzQvw9Q6BZr3S82OyBjaNUAwZE23S-yo_uOmEPpRE_FdA0JR2/exec';
+  const URL_ = location.origin + location.pathname;
+  const params = new URLSearchParams(location.search);
+  const TOKEN = params.get('c') || '';
+  const POSTER = params.has('poster');
   let current = null;
 
   const $ = id => document.getElementById(id);
@@ -66,12 +70,24 @@
   const savedPin = () => { try { return localStorage.getItem('pin') || ''; } catch (e) { return ''; } };
   const savePin = p => { try { p ? localStorage.setItem('pin', p) : localStorage.removeItem('pin'); } catch (e) {} };
 
-  function call(fn, args, ok) {
+  let busy = false;
+  // 'omit' means no Google sign-in is sent, so the customer's accounts cannot get in the way
+  async function call(fn, args, ok) {
+    if (busy) return;
+    busy = true;
     say('Please wait...');
-    google.script.run
-      .withSuccessHandler(r => { say(r.message || ''); ok(r); })
-      .withFailureHandler(e => say(e.message))
-      [fn](...args);
+    let r;
+    try {
+      const res = await fetch(API, { method: 'POST', credentials: 'omit', body: JSON.stringify({ fn: fn, args: args }) });
+      r = await res.json();
+    } catch (e) {
+      busy = false;
+      return say('Could not connect. Check the internet and try again.');
+    }
+    busy = false;
+    if (r.error) return say(r.error);
+    say(r.message || '');
+    ok(r);
   }
 
   function draw(c) {
@@ -79,9 +95,9 @@
     $('join').className = 'hide';
     $('card').className = '';
     let html = '';
-    for (let i = 1; i <= 10; i++) {
+    for (let i = 1; i <= 12; i++) {
       const done = i <= c.stamps;
-      const label = i === 5 ? '50%' : i === 10 ? 'FREE' : '';
+      const label = i % 3 === 0 ? 'FREE' : '';
       html += '<div class="slot' + (done ? ' done' : '') + '">' + (done ? '&#10003;' : i) +
               (label ? '<small>' + label + '</small>' : '') + '</div>';
     }
