@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<style>
+  body{font-family:system-ui,sans-serif;background:#eef4fa;color:#14263a;margin:0;padding:16px;text-align:center}
+  .box{background:#fff;border-radius:16px;padding:20px;max-width:380px;margin:0 auto;box-shadow:0 4px 16px #0002}
+  h1{font-size:22px;margin:4px 0 16px}
+  input,button{font-size:16px;padding:12px;border-radius:10px;width:100%;box-sizing:border-box;margin-top:10px}
+  input{border:1px solid #bcd}
+  button{border:0;background:#0b63ce;color:#fff;font-weight:600}
+  button.plain{background:#e3ebf3;color:#14263a}
+  .grid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:12px 0}
+  .slot{aspect-ratio:1;border:2px dashed #9fb6cc;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:700}
+  .slot small{font-size:9px}
+  .slot.done{background:#178a4a;border:2px solid #178a4a;color:#fff}
+  .msg{font-weight:700;margin:10px 0;min-height:20px}
+  #qr{display:flex;justify-content:center;margin:14px 0}
+  .hide{display:none}
+</style>
+</head>
+<body>
+<div class="box">
+  <h1><?= business ?></h1>
+
+  <div id="join" class="hide">
+    <p>Get your wash card</p>
+    <input id="name" placeholder="Your name">
+    <input id="phone" type="tel" placeholder="10-digit mobile number">
+    <button onclick="join()">Show my card</button>
+  </div>
+
+  <div id="card" class="hide">
+    <div id="grid" class="grid"></div>
+    <div id="next" class="msg"></div>
+    <div id="qr"></div>
+    <p>Show this QR to our staff after your wash.</p>
+    <a id="link" target="_top">Open my card link (bookmark it)</a>
+    <details>
+      <summary style="margin-top:16px">Staff only</summary>
+      <input id="pin" type="password" inputmode="numeric" placeholder="Staff PIN">
+      <button onclick="stamp('addWash')">Add wash</button>
+      <button class="plain" onclick="stamp('undoWash')">Undo last wash</button>
+      <button class="plain" onclick="forget()">Remove staff PIN from this phone</button>
+    </details>
+  </div>
+
+  <div id="poster" class="hide">
+    <p><b>Scan to get your wash card</b></p>
+    <div id="posterQr" style="display:flex;justify-content:center"></div>
+    <p>5th wash 50% OFF &bull; 10th wash FREE</p>
+  </div>
+
+  <div id="msg" class="msg"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+  const URL_ = <?!= JSON.stringify(url) ?>;
+  const TOKEN = <?!= JSON.stringify(token) ?>;
+  const POSTER = <?!= JSON.stringify(poster) ?>;
+  let current = null;
+
+  const $ = id => document.getElementById(id);
+  const say = t => $('msg').textContent = t;
+  const savedPin = () => { try { return localStorage.getItem('pin') || ''; } catch (e) { return ''; } };
+  const savePin = p => { try { p ? localStorage.setItem('pin', p) : localStorage.removeItem('pin'); } catch (e) {} };
+
+  function call(fn, args, ok) {
+    say('Please wait...');
+    google.script.run
+      .withSuccessHandler(r => { say(r.message || ''); ok(r); })
+      .withFailureHandler(e => say(e.message))
+      [fn](...args);
+  }
+
+  function draw(c) {
+    current = c;
+    $('join').className = 'hide';
+    $('card').className = '';
+    let html = '';
+    for (let i = 1; i <= 10; i++) {
+      const done = i <= c.stamps;
+      const label = i === 5 ? '50%' : i === 10 ? 'FREE' : '';
+      html += '<div class="slot' + (done ? ' done' : '') + '">' + (done ? '&#10003;' : i) +
+              (label ? '<small>' + label + '</small>' : '') + '</div>';
+    }
+    $('grid').innerHTML = html;
+    $('next').textContent = c.next;
+    const link = URL_ + '?c=' + c.token;
+    $('link').href = link;
+    $('qr').innerHTML = '';
+    new QRCode($('qr'), { text: link, width: 180, height: 180 });
+  }
+
+  function join() { call('register', [$('name').value, $('phone').value], draw); }
+
+  function stamp(fn) {
+    const pin = $('pin').value || savedPin();
+    call(fn, [current.token, pin], c => { savePin(pin); draw(c); });
+  }
+
+  function forget() { savePin(''); $('pin').value = ''; say('PIN removed.'); }
+
+  if (POSTER) {
+    $('poster').className = '';
+    new QRCode($('posterQr'), { text: URL_, width: 240, height: 240 });
+  } else if (TOKEN) {
+    // On a staff phone (PIN already saved), scanning a customer's QR adds the wash by itself
+    call('getCard', [TOKEN], c => { draw(c); if (savedPin()) stamp('addWash'); });
+  } else {
+    $('join').className = '';
+  }
+</script>
+</body>
+</html>
